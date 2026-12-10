@@ -11,7 +11,6 @@ const publicOrigin = process.env.GITHUB_PAGES === 'true' && repositoryOwner && r
 
 export const metadata: Metadata = {
   metadataBase: new URL(publicOrigin),
-  title: 'GDM · Phenome OBS — Organizador de notas de parcelas',
   description: 'Filtre, transforme e exporte extrações de Observations e Plots do Phenome diretamente no navegador.',
   openGraph: {
     title: 'GDM · Phenome OBS — Organizador de notas de parcelas',

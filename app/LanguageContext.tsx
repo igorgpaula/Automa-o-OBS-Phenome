@@ -15,13 +15,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     document.documentElement.lang = language === 'pt' ? 'pt-BR' : 'es';
-    document.title = `GDM · Phenome OBS — ${translate(language, 'Organizador de notas de parcelas')}`;
   }, [language]);
   function changeLanguage(next: Language) {
     setLanguage(next);
     try { localStorage.setItem('phenome-language', next); } catch { /* Keep the in-memory choice. */ }
   }
-  return <LanguageContext.Provider value={{ language, setLanguage: changeLanguage }}>{children}</LanguageContext.Provider>;
+  return <LanguageContext.Provider value={{ language, setLanguage: changeLanguage }}>
+    <title>{`GDM · Phenome OBS — ${translate(language, 'Organizador de notas de parcelas')}`}</title>
+    {children}
+  </LanguageContext.Provider>;
 }
 
 export function useLanguage() {
