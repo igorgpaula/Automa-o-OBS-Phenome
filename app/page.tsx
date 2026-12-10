@@ -2,7 +2,9 @@
 
 import { ChangeEvent, DragEvent, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { buildHeatmapScales, heatmapCellStyle } from './heatmap';
+import { buildHeatmapScales, heatmapCellStyle, type HeatmapDirection } from './heatmap';
+import { LanguageSwitch, useLanguage } from './LanguageContext';
+import HeatmapControls from './HeatmapControls';
 import MultiLocationWorkspace from './MultiLocationWorkspace';
 import { applyTwoDecimalSheetFormat, formatNumericVariable } from './numeric-format';
 import { analyzeSingleLocationHeaders, mapSingleLocationHeaders, normalizeSingleLocationHeader } from './single-location';
@@ -59,6 +61,7 @@ function safeFileStem(value: string) {
 }
 
 export default function Home() {
+  const { t, errorText } = useLanguage();
   const [activeWorkspace, setActiveWorkspace] = useState<'single' | 'multi'>('single');
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
@@ -75,6 +78,7 @@ export default function Home() {
   const [typeSearch, setTypeSearch] = useState('');
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
   const [heatmapEnabled, setHeatmapEnabled] = useState(true);
+  const [heatmapDirection, setHeatmapDirection] = useState<HeatmapDirection>('ascending');
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
@@ -280,7 +284,7 @@ export default function Home() {
   function getHeatmapStyle(row: DataRow, header: string) {
     if (!heatmapEnabled || !heatmapHeaderSet.has(header)) return undefined;
     const scaleKey = mode === 'repeticoes' ? String(row['Variável'] ?? '') : header;
-    return heatmapCellStyle(row[header], heatmapScales.get(scaleKey));
+    return heatmapCellStyle(row[header], heatmapScales.get(scaleKey), heatmapDirection);
   }
 
   function displayTableValue(value: CellValue, header: string) {
@@ -446,76 +450,76 @@ export default function Home() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <div className="brand-mark" aria-hidden="true"><span>P</span></div>
-        <div><p className="eyebrow">Phenome · Field observations</p><h1>Organizador de notas de parcelas</h1></div>
-        <div className="privacy-badge"><span className="privacy-dot" /> Processamento local</div>
+        <img className="gdm-logo" src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/gdm.svg`} alt="GDM · Evolving agriculture" width="170" height="56" />
+        <div><p className="eyebrow">{t("Phenome · Avaliações de campo")}</p><h1>{t("Organizador de notas de parcelas")}</h1></div>
+        <div className="topbar-actions"><div className="privacy-badge">{t("Processamento local")}</div><LanguageSwitch /></div>
       </header>
 
-      <nav className="workflow-tabs" aria-label="Tipo de análise" role="tablist">
-        <button id="single-location-tab" type="button" role="tab" aria-controls="single-location-panel" aria-selected={activeWorkspace === 'single'} className={activeWorkspace === 'single' ? 'active' : ''} onClick={() => setActiveWorkspace('single')}><span>Local único</span><small>Observations e Plots</small></button>
-        <button id="multi-location-tab" type="button" role="tab" aria-controls="multi-location-panel" aria-selected={activeWorkspace === 'multi'} className={activeWorkspace === 'multi' ? 'active' : ''} onClick={() => setActiveWorkspace('multi')}><span>Multi-location</span><small>Médias por genótipo</small></button>
+      <nav className="workflow-tabs" aria-label={t("Tipo de análise")} role="tablist">
+        <button id="single-location-tab" type="button" role="tab" aria-controls="single-location-panel" aria-selected={activeWorkspace === 'single'} className={activeWorkspace === 'single' ? 'active' : ''} onClick={() => setActiveWorkspace('single')}><span>{t("Local único")}</span><small>{t("Observations e Plots")}</small></button>
+        <button id="multi-location-tab" type="button" role="tab" aria-controls="multi-location-panel" aria-selected={activeWorkspace === 'multi'} className={activeWorkspace === 'multi' ? 'active' : ''} onClick={() => setActiveWorkspace('multi')}><span>{t("Multi-location")}</span><small>{t("Médias por genótipo")}</small></button>
       </nav>
 
       <div id="single-location-panel" className="workflow-panel" role="tabpanel" aria-labelledby="single-location-tab" hidden={activeWorkspace !== 'single'}>
       <section className="intro">
-        <div><span className="step-label">01 · Importar</span><h2>Transforme sua extração em uma tabela pronta para análise.</h2><p>O app reconhece automaticamente extrações de Observations ou Plots, identifica as colunas estruturais e cria os filtros adequados para cada formato.</p></div>
+        <div><span className="step-label">{t("01 · Importar")}</span><h2>{t("Transforme sua extração em uma tabela pronta para análise.")}</h2><p>{t("O app reconhece automaticamente extrações de Observations ou Plots, identifica as colunas estruturais e cria os filtros adequados para cada formato.")}</p></div>
         <div className={`dropzone ${dragging ? 'is-dragging' : ''} ${rows.length ? 'has-file' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={handleDrop}>
-          <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" onChange={handleInput} aria-label="Selecionar arquivo do Phenome" />
+          <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" onChange={handleInput} aria-label={t("Selecionar arquivo do Phenome")} />
           <div className="file-icon" aria-hidden="true">XLS</div>
-          <div className="drop-copy"><strong>{loading ? 'Lendo a planilha…' : rows.length ? fileName : 'Arraste o arquivo para cá'}</strong><span>{rows.length ? `${rows.length.toLocaleString('pt-BR')} registros · aba ${sheetName}` : 'ou selecione um arquivo .xlsx, .xls ou .csv'}</span>{rows.length > 0 && <em className="file-type-badge">{isPlotDataset ? 'Extração detectada · Plots' : 'Extração detectada · Observations'}</em>}</div>
-          <button className="button primary" type="button" onClick={() => inputRef.current?.click()} disabled={loading}>{rows.length ? 'Trocar arquivo' : 'Selecionar arquivo'}</button>
+          <div className="drop-copy"><strong>{loading ? t("Lendo a planilha…") : rows.length ? fileName : t("Arraste o arquivo para cá")}</strong><span>{rows.length ? t('{count} registros · aba {sheet}', { count: rows.length.toLocaleString('pt-BR'), sheet: sheetName }) : t("ou selecione um arquivo .xlsx, .xls ou .csv")}</span>{rows.length > 0 && <em className="file-type-badge">{isPlotDataset ? t("Extração detectada · Plots") : t("Extração detectada · Observations")}</em>}</div>
+          <button className="button primary" type="button" onClick={() => inputRef.current?.click()} disabled={loading}>{rows.length ? t("Trocar arquivo") : t("Selecionar arquivo")}</button>
         </div>
-        {error && <p className="error-message" role="alert">{error}</p>}
+        {error && <p className="error-message" role="alert">{errorText(error)}</p>}
       </section>
 
       {!rows.length ? (
-        <section className="empty-preview" aria-label="Como funciona">
-          <div className="preview-head"><span className="step-label">02 · Filtrar e transformar</span><span className="preview-pill">Formato identificado automaticamente no upload</span></div>
+        <section className="empty-preview" aria-label={t("Como funciona")}>
+          <div className="preview-head"><span className="step-label">{t("02 · Filtrar e transformar")}</span><span className="preview-pill">{t("Formato identificado automaticamente no upload")}</span></div>
           <div className="preview-grid">
-            <article><span>1</span><h3>Importe</h3><p>A ferramenta diferencia Observations de Plots pelos cabeçalhos da própria extração.</p></article>
-            <article><span>2</span><h3>Segmente</h3><p>Em Observations, filtre os tipos encontrados; em Plots, trabalhe diretamente com uma linha por parcela.</p></article>
-            <article><span>3</span><h3>Exporte</h3><p>Baixe em Excel ou CSV por observação, por parcela ou comparando as repetições de cada genótipo.</p></article>
+            <article><span>1</span><h3>{t("Importe")}</h3><p>{t("A ferramenta diferencia Observations de Plots pelos cabeçalhos da própria extração.")}</p></article>
+            <article><span>2</span><h3>{t("Segmente")}</h3><p>{t("Em Observations, filtre os tipos encontrados; em Plots, trabalhe diretamente com uma linha por parcela.")}</p></article>
+            <article><span>3</span><h3>{t("Exporte")}</h3><p>{t("Baixe em Excel ou CSV por observação, por parcela ou comparando as repetições de cada genótipo.")}</p></article>
           </div>
         </section>
       ) : (
         <section className="workspace">
           <aside className="filters">
-            <div className="section-heading"><span className="step-label">02 · Configurar</span><button className="text-button" type="button" onClick={() => { setSelectedTypes(selectableTypes); setSelectedMetrics(metricColumns.filter((metric) => rows.some((row) => isFilled(row[metric])))); setColumnFilters({}); setSortConfig(null); setTypeSearch(''); setCopyStatus('idle'); }}>Restaurar</button></div>
+            <div className="section-heading"><span className="step-label">{t("02 · Configurar")}</span><button className="text-button" type="button" onClick={() => { setSelectedTypes(selectableTypes); setSelectedMetrics(metricColumns.filter((metric) => rows.some((row) => isFilled(row[metric])))); setColumnFilters({}); setSortConfig(null); setTypeSearch(''); setCopyStatus('idle'); }}>{t("Restaurar")}</button></div>
             {columnMap.observation ? <div className="filter-group">
-              <div className="filter-title"><label>Segmentação · Observation name</label><span>{selectedTypes.length}/{selectableTypes.length} ativas</span></div>
-              {availableTypes.length > 8 && <input id="type-search" className="search-input" value={typeSearch} onChange={(event) => setTypeSearch(event.target.value)} placeholder="Buscar valor…" />}
-              <div className="quick-actions"><button type="button" onClick={() => { setSelectedTypes(selectableTypes); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>Todos</button><button type="button" onClick={() => { setSelectedTypes([]); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>Limpar</button><span className="detected-values">{availableTypes.length} valores detectados</span></div>
+              <div className="filter-title"><label>{t("Segmentação · Observation name")}</label><span>{selectedTypes.length}/{selectableTypes.length} {t("ativas")}</span></div>
+              {availableTypes.length > 8 && <input id="type-search" className="search-input" value={typeSearch} onChange={(event) => setTypeSearch(event.target.value)} placeholder={t("Buscar valor…")} />}
+              <div className="quick-actions"><button type="button" onClick={() => { setSelectedTypes(selectableTypes); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>{t("Todos")}</button><button type="button" onClick={() => { setSelectedTypes([]); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>{t("Limpar")}</button><span className="detected-values">{availableTypes.length} {t("valores detectados")}</span></div>
               <div className="type-grid">{visibleTypeOptions.map((type) => {
                 const stats = typeStats.get(type) ?? { filled: 0, total: 0 };
                 const enabled = stats.filled > 0;
-                return <button key={type} type="button" className={`type-chip ${selectedTypes.includes(type) ? 'selected' : ''}`} onClick={() => toggleType(type)} disabled={!enabled} aria-pressed={selectedTypes.includes(type)} title={`${stats.filled.toLocaleString('pt-BR')} com dados de ${stats.total.toLocaleString('pt-BR')} registros`}><span>{type}</span><small>{stats.filled.toLocaleString('pt-BR')}/{stats.total.toLocaleString('pt-BR')}</small></button>;
+                return <button key={type} type="button" className={`type-chip ${selectedTypes.includes(type) ? 'selected' : ''}`} onClick={() => toggleType(type)} disabled={!enabled} aria-pressed={selectedTypes.includes(type)} title={t('{filled} com dados de {total} registros', { filled: stats.filled.toLocaleString('pt-BR'), total: stats.total.toLocaleString('pt-BR') })}><span>{type}</span><small>{stats.filled.toLocaleString('pt-BR')}/{stats.total.toLocaleString('pt-BR')}</small></button>;
               })}</div>
-            </div> : <div className="dataset-card"><span>Formato detectado</span><strong>Plots</strong><p>Cada linha representa um plot. FEID, Name/Nome, Entry code/Código de entrada, Plot name/Nome da parcela e Block/Bloco são identificadores. Pedigree e Selection history são opcionais.</p></div>}
+            </div> : <div className="dataset-card"><span>{t("Formato detectado")}</span><strong>Plots</strong><p>{t("Cada linha representa um plot. FEID, Name/Nome, Entry code/Código de entrada, Plot name/Nome da parcela e Block/Bloco são identificadores. Pedigree e Selection history são opcionais.")}</p></div>}
             <div className="filter-group">
-              <div className="filter-title"><label htmlFor="metric-search">Colunas de valores</label><span>{selectedMetrics.length}/{metricColumns.length}</span></div>
-              <input id="metric-search" className="search-input" value={metricSearch} onChange={(event) => setMetricSearch(event.target.value)} placeholder="Buscar coluna…" />
-              <div className="quick-actions"><button type="button" onClick={() => { setSelectedMetrics(metricColumns.filter((metric) => (metricCounts.get(metric) ?? 0) > 0)); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>Com dados</button><button type="button" onClick={() => { setSelectedMetrics(metricColumns); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>Todas</button><button type="button" onClick={() => { setSelectedMetrics([]); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>Limpar</button></div>
+              <div className="filter-title"><label htmlFor="metric-search">{t("Colunas de valores")}</label><span>{selectedMetrics.length}/{metricColumns.length}</span></div>
+              <input id="metric-search" className="search-input" value={metricSearch} onChange={(event) => setMetricSearch(event.target.value)} placeholder={t("Buscar coluna…")} />
+              <div className="quick-actions"><button type="button" onClick={() => { setSelectedMetrics(metricColumns.filter((metric) => (metricCounts.get(metric) ?? 0) > 0)); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>{t("Com dados")}</button><button type="button" onClick={() => { setSelectedMetrics(metricColumns); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>{t("Todas")}</button><button type="button" onClick={() => { setSelectedMetrics([]); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }}>{t("Limpar")}</button></div>
               <div className="metric-list">{visibleMetricOptions.map((metric) => (
                 <label key={metric} className="metric-option"><input type="checkbox" checked={selectedMetrics.includes(metric)} onChange={() => toggleMetric(metric)} /><span className="custom-check" aria-hidden="true">✓</span><span className="metric-name">{metric}</span><span className={`count-badge ${(metricCounts.get(metric) ?? 0) > 0 ? 'has-count' : ''}`}>{(metricCounts.get(metric) ?? 0).toLocaleString('pt-BR')}</span></label>
               ))}</div>
             </div>
-            <label className="toggle-row"><span><strong>Somente linhas com nota</strong><small>Oculta registros vazios nas colunas escolhidas</small></span><input type="checkbox" checked={onlyWithValues} onChange={(event) => { setOnlyWithValues(event.target.checked); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }} /><span className="toggle" aria-hidden="true" /></label>
+            <label className="toggle-row"><span><strong>{t("Somente linhas com nota")}</strong><small>{t("Oculta registros vazios nas colunas escolhidas")}</small></span><input type="checkbox" checked={onlyWithValues} onChange={(event) => { setOnlyWithValues(event.target.checked); setColumnFilters({}); setSortConfig(null); setCopyStatus('idle'); }} /><span className="toggle" aria-hidden="true" /></label>
           </aside>
 
           <div className="results">
-            <div className="results-toolbar"><div><span className="step-label">03 · Visualizar e exportar</span><h2>{isPlotDataset ? 'Tabela de plots' : 'Tabela transformada'}</h2></div><div className="view-switch" aria-label="Formato da tabela"><button type="button" className={mode === 'observacoes' ? 'active' : ''} onClick={() => switchMode('observacoes')}>{isPlotDataset ? 'Por plot' : 'Por observação'}</button>{!isPlotDataset && <button type="button" className={mode === 'parcelas' ? 'active' : ''} onClick={() => switchMode('parcelas')}>Por parcela</button>}<button type="button" className={mode === 'repeticoes' ? 'active' : ''} onClick={() => switchMode('repeticoes')}>Por repetições</button></div></div>
-            {mode === 'repeticoes' && <p className="view-description"><strong>{availableBlocks.length} {availableBlocks.length === 1 ? 'Block detectado' : 'Blocks detectados'}.</strong> Cada linha combina genótipo{columnMap.observation ? ', observação' : ''} e variável; a média considera os Blocks com valores numéricos disponíveis.</p>}
-            <div className="stats-row"><div><span>{isPlotDataset ? 'Plots na base' : 'Parcelas na base'}</span><strong>{totalPlots.toLocaleString('pt-BR')}</strong></div><div><span>Linhas no resultado</span><strong>{resultRows.length.toLocaleString('pt-BR')}</strong></div><div><span>Notas encontradas</span><strong>{noteCount.toLocaleString('pt-BR')}</strong></div></div>
-            {selectedMetrics.length === 0 ? <div className="table-message"><strong>Escolha pelo menos uma coluna de valores.</strong><span>Use a lista à esquerda para montar a tabela.</span></div> : transformedRows.length === 0 ? <div className="table-message"><strong>Nenhuma nota encontrada com esses filtros.</strong><span>{columnMap.observation ? 'Tente outro tipo de observação ou desative “Somente linhas com nota”.' : 'Tente outras colunas ou desative “Somente linhas com nota”.'}</span></div> : (
+            <div className="results-toolbar"><div><span className="step-label">{t("03 · Visualizar e exportar")}</span><h2>{isPlotDataset ? t("Tabela de plots") : t("Tabela transformada")}</h2></div><div className="view-switch" aria-label={t("Formato da tabela")}><button type="button" className={mode === 'observacoes' ? 'active' : ''} onClick={() => switchMode('observacoes')}>{isPlotDataset ? t("Por plot") : t("Por observação")}</button>{!isPlotDataset && <button type="button" className={mode === 'parcelas' ? 'active' : ''} onClick={() => switchMode('parcelas')}>{t("Por parcela")}</button>}<button type="button" className={mode === 'repeticoes' ? 'active' : ''} onClick={() => switchMode('repeticoes')}>{t("Por repetições")}</button></div></div>
+            {mode === 'repeticoes' && <p className="view-description"><strong>{availableBlocks.length} {availableBlocks.length === 1 ? t("Block detectado") : t("Blocks detectados")}.</strong> {t("Cada linha combina genótipo")}{columnMap.observation ? t(", observação") : ''} {t("e variável; a média considera os Blocks com valores numéricos disponíveis.")}</p>}
+            <div className="stats-row"><div><span>{isPlotDataset ? t("Plots na base") : t("Parcelas na base")}</span><strong>{totalPlots.toLocaleString('pt-BR')}</strong></div><div><span>{t("Linhas no resultado")}</span><strong>{resultRows.length.toLocaleString('pt-BR')}</strong></div><div><span>{t("Notas encontradas")}</span><strong>{noteCount.toLocaleString('pt-BR')}</strong></div></div>
+            {selectedMetrics.length === 0 ? <div className="table-message"><strong>{t("Escolha pelo menos uma coluna de valores.")}</strong><span>{t("Use a lista à esquerda para montar a tabela.")}</span></div> : transformedRows.length === 0 ? <div className="table-message"><strong>{t("Nenhuma nota encontrada com esses filtros.")}</strong><span>{columnMap.observation ? t("Tente outro tipo de observação ou desative “Somente linhas com nota”.") : t("Tente outras colunas ou desative “Somente linhas com nota”.")}</span></div> : (
               <><div className="table-wrap"><table><thead><tr className="header-row">{resultHeaders.map((header) => {
                 const activeSort = sortConfig?.header === header ? sortConfig.direction : null;
-                const sortLabel = activeSort === 'asc' ? 'Ordem crescente: A–Z ou menor–maior' : activeSort === 'desc' ? 'Ordem decrescente: Z–A ou maior–menor' : 'Ordenar esta coluna';
-                return <th key={header} aria-sort={activeSort === 'asc' ? 'ascending' : activeSort === 'desc' ? 'descending' : 'none'}><div className="th-content"><span>{header}</span><button className={`sort-button ${activeSort ? 'active' : ''}`} type="button" onClick={() => toggleSort(header)} aria-label={`${sortLabel}: ${header}`} title={`${sortLabel}. Clique para alterar.`}>{activeSort === 'asc' ? '↑' : activeSort === 'desc' ? '↓' : '↕'}</button></div></th>;
-              })}</tr><tr className="filter-row">{resultHeaders.map((header) => <th key={`filter-${header}`}><input className="column-filter" value={columnFilters[header] ?? ''} onChange={(event) => updateColumnFilter(header, event.target.value)} placeholder="Filtrar…" aria-label={`Filtrar coluna ${header}`} /></th>)}</tr></thead><tbody>{resultRows.length ? resultRows.map((row, rowIndex) => <tr key={rowIndex}>{resultHeaders.map((header) => {
+                const sortLabel = activeSort === 'asc' ? t("Ordem crescente: A–Z ou menor–maior") : activeSort === 'desc' ? t("Ordem decrescente: Z–A ou maior–menor") : t("Ordenar esta coluna");
+                return <th key={header} aria-sort={activeSort === 'asc' ? 'ascending' : activeSort === 'desc' ? 'descending' : 'none'}><div className="th-content"><span>{header}</span><button className={`sort-button ${activeSort ? 'active' : ''}`} type="button" onClick={() => toggleSort(header)} aria-label={`${sortLabel}: ${header}`} title={t('{label}. Clique para alterar.', { label: sortLabel })}>{activeSort === 'asc' ? '↑' : activeSort === 'desc' ? '↓' : '↕'}</button></div></th>;
+              })}</tr><tr className="filter-row">{resultHeaders.map((header) => <th key={`filter-${header}`}><input className="column-filter" value={columnFilters[header] ?? ''} onChange={(event) => updateColumnFilter(header, event.target.value)} placeholder={t("Filtrar…")} aria-label={t('Filtrar coluna {header}', { header })} /></th>)}</tr></thead><tbody>{resultRows.length ? resultRows.map((row, rowIndex) => <tr key={rowIndex}>{resultHeaders.map((header) => {
                 const heatmapStyle = getHeatmapStyle(row, header);
                 return <td key={header} className={`${isFilled(row[header]) ? '' : 'empty-cell'}${heatmapStyle ? ' heatmap-cell' : ''}`} style={heatmapStyle}>{displayTableValue(row[header], header) || '—'}</td>;
-              })}</tr>) : <tr><td className="no-filter-results" colSpan={resultHeaders.length}>Nenhuma linha corresponde aos filtros das colunas.</td></tr>}</tbody></table></div>
-              <div className="table-footer"><div className="table-summary"><span>{resultRows.length.toLocaleString('pt-BR')} {resultRows.length === 1 ? 'linha filtrada' : 'linhas filtradas'}</span>{activeColumnFilterCount > 0 && <button className="text-button" type="button" onClick={() => { setColumnFilters({}); setCopyStatus('idle'); }}>Limpar {activeColumnFilterCount} {activeColumnFilterCount === 1 ? 'filtro' : 'filtros'}</button>}<button className={`heatmap-toggle ${heatmapEnabled ? 'active' : ''}`} type="button" aria-pressed={heatmapEnabled} onClick={() => setHeatmapEnabled((current) => !current)}><span className="heatmap-swatch" aria-hidden="true" />Heatmap</button>{heatmapEnabled && <span className="heatmap-legend" aria-label="Escala do heatmap: menor valor em vermelho e maior valor em verde"><span>Menor</span><i aria-hidden="true" /><span>Maior</span></span>}</div><div className="export-actions"><button className={`button secondary copy-button ${copyStatus}`} type="button" onClick={() => void copyData()} disabled={!resultRows.length}>{copyStatus === 'copied' ? 'Dados copiados!' : copyStatus === 'error' ? 'Não foi possível copiar' : 'Copiar dados'}</button><button className="button secondary" type="button" onClick={() => exportData('csv')}>Baixar CSV</button><button className="button primary" type="button" onClick={() => exportData('xlsx')}>Baixar Excel</button></div></div></>
+              })}</tr>) : <tr><td className="no-filter-results" colSpan={resultHeaders.length}>{t("Nenhuma linha corresponde aos filtros das colunas.")}</td></tr>}</tbody></table></div>
+              <div className="table-footer"><div className="table-summary"><span>{resultRows.length.toLocaleString('pt-BR')} {resultRows.length === 1 ? t("linha filtrada") : t("linhas filtradas")}</span>{activeColumnFilterCount > 0 && <button className="text-button" type="button" onClick={() => { setColumnFilters({}); setCopyStatus('idle'); }}>{t("Limpar")} {activeColumnFilterCount} {activeColumnFilterCount === 1 ? t("filtro") : t("filtros")}</button>}<HeatmapControls enabled={heatmapEnabled} direction={heatmapDirection} onEnabledChange={setHeatmapEnabled} onDirectionChange={setHeatmapDirection} /></div><div className="export-actions"><button className={`button secondary copy-button ${copyStatus}`} type="button" onClick={() => void copyData()} disabled={!resultRows.length}>{copyStatus === 'copied' ? t("Dados copiados!") : copyStatus === 'error' ? t("Não foi possível copiar") : t("Copiar dados")}</button><button className="button secondary" type="button" onClick={() => exportData('csv')}>{t("Baixar CSV")}</button><button className="button primary" type="button" onClick={() => exportData('xlsx')}>{t("Baixar Excel")}</button></div></div></>
             )}
           </div>
         </section>
@@ -526,7 +530,7 @@ export default function Home() {
         <MultiLocationWorkspace />
       </div>
 
-      <footer><span>Phenome OBS</span><p>Ferramenta local para organizar extrações de campo e médias multi-location.</p></footer>
+      <footer><span>Phenome OBS</span><p>{t("Ferramenta local para organizar extrações de campo e médias multi-location.")}</p></footer>
     </main>
   );
 }

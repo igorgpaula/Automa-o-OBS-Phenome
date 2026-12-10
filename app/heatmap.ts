@@ -1,6 +1,7 @@
 export type HeatmapCellValue = string | number | boolean | Date | null | undefined;
 export type HeatmapRow = Record<string, HeatmapCellValue>;
 export type HeatmapScale = { min: number; max: number };
+export type HeatmapDirection = 'ascending' | 'descending';
 
 export function toHeatmapNumber(value: HeatmapCellValue) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -34,13 +35,13 @@ export function buildHeatmapScales(
   return ranges;
 }
 
-export function heatmapCellStyle(value: HeatmapCellValue, scale: HeatmapScale | undefined) {
+export function heatmapCellStyle(value: HeatmapCellValue, scale: HeatmapScale | undefined, direction: HeatmapDirection = 'ascending') {
   const numericValue = toHeatmapNumber(value);
   if (numericValue === null || !scale) return undefined;
   const position = scale.max === scale.min
     ? 0.5
     : Math.max(0, Math.min(1, (numericValue - scale.min) / (scale.max - scale.min)));
-  const hue = Math.round(6 + position * 114);
+  const hue = Math.round(6 + (direction === 'descending' ? 1 - position : position) * 114);
 
   return {
     backgroundColor: `hsl(${hue} 72% 88%)`,

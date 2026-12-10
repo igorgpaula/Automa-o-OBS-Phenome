@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { buildHeatmapScales, heatmapCellStyle, toHeatmapNumber } from './heatmap';
 
 describe('heatmap', () => {
+  it('inverte as cores dos extremos sem mudar o ponto médio ou os dados', () => {
+    const scale = { min: 0, max: 10 };
+    expect(heatmapCellStyle(0, scale, 'ascending')).toEqual(heatmapCellStyle(10, scale, 'descending'));
+    expect(heatmapCellStyle(10, scale, 'ascending')).toEqual(heatmapCellStyle(0, scale, 'descending'));
+    expect(heatmapCellStyle(0, scale, 'descending')?.backgroundColor).toBe('hsl(120 72% 88%)');
+    expect(heatmapCellStyle(10, scale, 'descending')?.backgroundColor).toBe('hsl(6 72% 88%)');
+    expect(heatmapCellStyle(5, scale, 'ascending')).toEqual(heatmapCellStyle(5, scale, 'descending'));
+    expect(heatmapCellStyle(4, { min: 4, max: 4 }, 'descending')?.backgroundColor).toBe('hsl(63 72% 88%)');
+    expect(heatmapCellStyle('', scale, 'descending')).toBeUndefined();
+    expect(heatmapCellStyle('texto', scale, 'descending')).toBeUndefined();
+  });
+
   it('calcula a escala somente com valores numéricos visíveis', () => {
     const rows = [{ VIG: 2 }, { VIG: '4,5' }, { VIG: '' }, { VIG: 'ausente' }];
     expect(buildHeatmapScales(rows, ['VIG']).get('VIG')).toEqual({ min: 2, max: 4.5 });
