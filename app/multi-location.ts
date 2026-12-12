@@ -225,6 +225,10 @@ export function hasNumericMetric(record: MultiLocationRecord, metricNames: strin
   return metricNames.some((metric) => toMultiLocationNumber(record.metrics[metric]) !== null);
 }
 
+export function hasFilledMetric(record: MultiLocationRecord, metricNames: string[]) {
+  return metricNames.some((metric) => isMultiLocationFilled(record.metrics[metric]));
+}
+
 export function getMultiLocationFacetCounts(records: MultiLocationRecord[], field: MultiLocationDimension) {
   const counts = new Map<string, number>();
   for (const record of records) {
@@ -235,10 +239,22 @@ export function getMultiLocationFacetCounts(records: MultiLocationRecord[], fiel
 }
 
 export function getNumericMetricCounts(records: MultiLocationRecord[], metricNames: string[]) {
+  return getMetricCounts(records, metricNames, (value) => toMultiLocationNumber(value) !== null);
+}
+
+export function getFilledMetricCounts(records: MultiLocationRecord[], metricNames: string[]) {
+  return getMetricCounts(records, metricNames, isMultiLocationFilled);
+}
+
+function getMetricCounts(
+  records: MultiLocationRecord[],
+  metricNames: string[],
+  hasValue: (value: MultiLocationCellValue) => boolean,
+) {
   const counts = new Map(metricNames.map((metric) => [metric, 0]));
   for (const record of records) {
     for (const metric of metricNames) {
-      if (toMultiLocationNumber(record.metrics[metric]) !== null) {
+      if (hasValue(record.metrics[metric])) {
         counts.set(metric, (counts.get(metric) ?? 0) + 1);
       }
     }
@@ -394,7 +410,7 @@ export function listMultiLocationRecords(
   records: MultiLocationRecord[],
   filters: MultiLocationFilters,
   selectedMetrics: string[],
-): MultiLocationResult {
+) {
   const entitySet = new Set(filters.entities);
   const locationSet = new Set(filters.locations);
   const observerSet = new Set(filters.observers);
@@ -403,7 +419,7 @@ export function listMultiLocationRecords(
     && entitySet.has(record.entity)
     && locationSet.has(record.location)
     && observerSet.has(record.observer)
-    && hasNumericMetric(record, selectedMetrics)
+    && hasFilledMetric(record, selectedMetrics)
   ));
   const showBlock = filteredRecords.some((record) => isMultiLocationFilled(record.block));
   const showEntryCode = filteredRecords.some((record) => record.entryCode.trim());
@@ -418,6 +434,7 @@ export function listMultiLocationRecords(
     ...selectedMetrics,
   ];
   let numericValueCount = 0;
+  let filledValueCount = 0;
 
   const rows = filteredRecords
     .slice()
@@ -442,6 +459,7 @@ export function listMultiLocationRecords(
       for (const metric of selectedMetrics) {
         const value = record.metrics[metric];
         output[metric] = value;
+        if (isMultiLocationFilled(value)) filledValueCount += 1;
         if (toMultiLocationNumber(value) !== null) numericValueCount += 1;
       }
       return output;
@@ -452,5 +470,6 @@ export function listMultiLocationRecords(
     headers,
     filteredRecordCount: filteredRecords.length,
     numericValueCount,
+    filledValueCount,
   };
 }

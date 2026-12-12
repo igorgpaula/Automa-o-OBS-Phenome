@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   aggregateMultiLocation,
+  getFilledMetricCounts,
   getMultiLocationFacetCounts,
+  getNumericMetricCounts,
   hasNumericMetric,
   listMultiLocationRecords,
   parseMultiLocationMatrix,
@@ -179,7 +181,25 @@ describe('aggregateMultiLocation', () => {
     const records = parsed.records.map((record, index) => ({ ...record, entryCode: String(index + 1) }));
     const result = listMultiLocationRecords(records, allFilters, ['VIG']);
 
-    expect(result.headers).toEqual(['Location', 'Entity name', 'Entry code', '(GER) Name', '(OBS) Name', 'Plot name', 'VIG']);
+    expect(result.headers).toEqual(['Location', 'Entity name', 'Entry code', '(GER) Name', '(OBS) Name', 'Plot name', 'Block', 'VIG']);
     expect(result.rows[0]['Entry code']).toBeTruthy();
+  });
+
+  it('retém observações de texto em Parcelas, inclusive quando são a única variável selecionada', () => {
+    const { records, metricNames } = parseMultiLocationMatrix([
+      ['Entity name', 'Location', '(GER) Name', '(OBS) Name', 'Plot name', 'Block', 'CS', 'OBS'],
+      ['Ensaio 1', 'Local A', 'GEN 1', 'AA', 'P1', 1, '', 'Acamamento na borda'],
+      ['Ensaio 1', 'Local A', 'GEN 2', 'AA', 'P2', 1, 0, '  '],
+    ]);
+
+    expect(getFilledMetricCounts(records, metricNames).get('OBS')).toBe(1);
+    expect(getNumericMetricCounts(records, metricNames).get('OBS')).toBe(0);
+    const plots = listMultiLocationRecords(records, allFilters, ['OBS']);
+    expect(plots.rows).toHaveLength(1);
+    expect(plots.rows[0]).toMatchObject({ 'Plot name': 'P1', OBS: 'Acamamento na borda' });
+    expect(plots.filledValueCount).toBe(1);
+    expect(aggregateMultiLocation(records, allFilters, ['CS', 'OBS']).rows).toEqual([
+      { '(GER) Name': 'GEN 2', 'CS (média)': 0, 'OBS (média)': '' },
+    ]);
   });
 });

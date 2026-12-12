@@ -13,9 +13,11 @@ import {
   BlockInferenceSummary,
   resolveRepetitionSelection,
   RepetitionSelection,
+  getFilledMetricCounts,
   getMultiLocationFacetCounts,
   getMultiLocationValues,
   getNumericMetricCounts,
+  hasFilledMetric,
   hasNumericMetric,
   isMultiLocationFilled,
   listMultiLocationRecords,
@@ -125,10 +127,18 @@ export default function MultiLocationWorkspace() {
   const availableLocations = useMemo(() => getMultiLocationValues(records, 'location'), [records]);
   const availableObservers = useMemo(() => getMultiLocationValues(records, 'observer'), [records]);
 
-  const metricCounts = useMemo(() => getNumericMetricCounts(records, metricNames), [records, metricNames]);
+  const isPlotView = tableMode === 'plots';
+  const filledMetricCounts = useMemo(() => getFilledMetricCounts(records, metricNames), [records, metricNames]);
+  const numericMetricCounts = useMemo(() => getNumericMetricCounts(records, metricNames), [records, metricNames]);
+  const metricCounts = isPlotView ? filledMetricCounts : numericMetricCounts;
+  const availableMetrics = useMemo(() => metricNames.filter((metric) => (metricCounts.get(metric) ?? 0) > 0), [metricNames, metricCounts]);
+  const activeMetrics = useMemo(() => selectedMetrics.filter((metric) => (metricCounts.get(metric) ?? 0) > 0), [selectedMetrics, metricCounts]);
   const recordsWithSelectedMetricData = useMemo(
-    () => selectedMetrics.length ? records.filter((record) => hasNumericMetric(record, selectedMetrics)) : [],
-    [records, selectedMetrics],
+    () => {
+      const hasMetric = isPlotView ? hasFilledMetric : hasNumericMetric;
+      return activeMetrics.length ? records.filter((record) => hasMetric(record, activeMetrics)) : [];
+    },
+    [records, activeMetrics, isPlotView],
   );
   const locationCounts = useMemo(
     () => getMultiLocationFacetCounts(recordsWithSelectedMetricData, 'location'),
@@ -160,14 +170,14 @@ export default function MultiLocationWorkspace() {
   const aggregation = useMemo(() => aggregateMultiLocation(
     records,
     { entities: effectiveEntities, locations: effectiveLocations, observers: effectiveObservers },
-    selectedMetrics,
+    activeMetrics,
     onlyWithValues,
-  ), [records, effectiveEntities, effectiveLocations, effectiveObservers, selectedMetrics, onlyWithValues]);
+  ), [records, effectiveEntities, effectiveLocations, effectiveObservers, activeMetrics, onlyWithValues]);
   const plotListing = useMemo(() => listMultiLocationRecords(
     records,
     { entities: effectiveEntities, locations: effectiveLocations, observers: effectiveObservers },
-    selectedMetrics,
-  ), [records, effectiveEntities, effectiveLocations, effectiveObservers, selectedMetrics]);
+    activeMetrics,
+  ), [records, effectiveEntities, effectiveLocations, effectiveObservers, activeMetrics]);
   const repCascade = useMemo(() => resolveRepetitionSelection(records, metricNames, repSelection), [records, metricNames, repSelection]);
   const repetitions = useMemo(() => aggregateRepetitions(records, repCascade.selection), [records, repCascade]);
   const isRepView = tableMode === 'repetitions';
@@ -180,9 +190,9 @@ export default function MultiLocationWorkspace() {
   const activeColumnFilterCount = Object.values(columnFilters).filter((value) => value.trim()).length;
   const heatmapValueHeaders = useMemo(() => {
     if (isRepView) return tableModel.headers.filter((header) => /^Rep(?:\d|\s)/.test(header) || header === 'Sem Block' || header === 'Média');
-    if (tableMode === 'averages') return selectedMetrics.map((metric) => `${metric} (média)`).filter((header) => tableModel.headers.includes(header));
-    return selectedMetrics.filter((header) => tableModel.headers.includes(header));
-  }, [isRepView, tableMode, tableModel.headers, selectedMetrics]);
+    if (tableMode === 'averages') return activeMetrics.map((metric) => `${metric} (média)`);
+    return activeMetrics.filter((metric) => (numericMetricCounts.get(metric) ?? 0) > 0);
+  }, [isRepView, tableMode, tableModel.headers, activeMetrics, numericMetricCounts]);
   const heatmapHeaderSet = useMemo(() => new Set(heatmapValueHeaders), [heatmapValueHeaders]);
 
   const resultRows = useMemo(() => {
@@ -241,9 +251,10 @@ export default function MultiLocationWorkspace() {
       if (!firstSheet) throw new Error('A planilha não possui abas legíveis.');
       const matrix = XLSX.utils.sheet_to_json<MultiLocationCellValue[]>(workbook.Sheets[firstSheet], { header: 1, defval: '', raw: true });
       const parsed = parseMultiLocationMatrix(matrix);
-      const counts = getNumericMetricCounts(parsed.records, parsed.metricNames);
+      const counts = getFilledMetricCounts(parsed.records, parsed.metricNames);
       const populatedMetrics = parsed.metricNames.filter((metric) => (counts.get(metric) ?? 0) > 0);
-      if (!populatedMetrics.length) throw new Error('Não encontrei valores numéricos nas variáveis depois de Block.');
+      if (!populatedMetrics.length) throw new Error('Não encontrei valores preenchidos nas variáveis depois de Block.');
+      const hasNumericValues = parsed.records.some((record) => hasNumericMetric(record, populatedMetrics));
 
       setFileName(file.name);
       setSheetName(firstSheet);
@@ -255,7 +266,7 @@ export default function MultiLocationWorkspace() {
       setSelectedLocations(getMultiLocationValues(parsed.records, 'location'));
       setSelectedObservers(getMultiLocationValues(parsed.records, 'observer'));
       setSelectedMetrics(populatedMetrics);
-      setTableMode('averages');
+      setTableMode(hasNumericValues ? 'averages' : 'plots');
       setRepSelection({});
       setOnlyWithValues(true);
       setEntitySearch('');
@@ -300,7 +311,7 @@ export default function MultiLocationWorkspace() {
     setSelectedEntities(availableEntities);
     setSelectedLocations(availableLocations);
     setSelectedObservers(availableObservers);
-    setSelectedMetrics(metricNames.filter((metric) => getNumericMetricCounts(records, metricNames).get(metric)));
+    setSelectedMetrics(availableMetrics);
     setOnlyWithValues(true);
     setEntitySearch('');
     setLocationSearch('');
@@ -429,16 +440,17 @@ export default function MultiLocationWorkspace() {
               ))}
             </div> : <>
             <div className="filter-group cascade-step">
-              <div className="filter-title"><label htmlFor="multi-metric-search"><span className="cascade-number">1</span>{t("Variáveis")}</label><span>{selectedMetrics.filter((metric) => (metricCounts.get(metric) ?? 0) > 0).length}/{metricNames.filter((metric) => (metricCounts.get(metric) ?? 0) > 0).length}</span></div>
+              <div className="filter-title"><label htmlFor="multi-metric-search"><span className="cascade-number">1</span>{t("Variáveis")}</label><span>{activeMetrics.length}/{availableMetrics.length}</span></div>
               <input id="multi-metric-search" className="search-input" value={metricSearch} onChange={(event) => setMetricSearch(event.target.value)} placeholder={t("Buscar variável…")} />
               <div className="quick-actions">
-                <button type="button" onClick={() => { setSelectedMetrics(metricNames.filter((metric) => (metricCounts.get(metric) ?? 0) > 0)); resetTableState(); }}>{t("Todas")}</button>
+                <button type="button" onClick={() => { setSelectedMetrics(availableMetrics); resetTableState(); }}>{t("Todas")}</button>
                 <button type="button" onClick={() => { setSelectedMetrics([]); resetTableState(); }}>{t("Limpar")}</button>
-                <span className="detected-values">{metricNames.filter((metric) => (metricCounts.get(metric) ?? 0) > 0).length} {t("com dados")}</span>
+                <span className="detected-values">{availableMetrics.length} {t("com dados")}</span>
               </div>
               <div className="metric-list">{visibleMetricOptions.map((metric) => (
                 <label key={metric} className={`metric-option ${(metricCounts.get(metric) ?? 0) === 0 ? 'disabled' : ''}`}><input type="checkbox" checked={selectedMetrics.includes(metric) && (metricCounts.get(metric) ?? 0) > 0} onChange={() => toggleMetric(metric)} disabled={(metricCounts.get(metric) ?? 0) === 0} /><span className="custom-check" aria-hidden="true">✓</span><span className="metric-name">{metric}</span><span className={`count-badge ${(metricCounts.get(metric) ?? 0) > 0 ? 'has-count' : ''}`}>{(metricCounts.get(metric) ?? 0).toLocaleString('pt-BR')}</span></label>
               ))}</div>
+              {!isPlotView && metricNames.some((metric) => (filledMetricCounts.get(metric) ?? 0) > 0 && (numericMetricCounts.get(metric) ?? 0) === 0) && <p className="cascade-hint">{t("Abra Parcelas para consultar as variáveis de texto.")}</p>}
             </div>
             <div className="cascade-step"><span className="cascade-number">2</span><SegmentFilter label={t("Location · Local")} options={locationOptions} selected={selectedLocations} search={locationSearch} onSearch={setLocationSearch} onChange={setSelectedLocations} onResetTable={resetTableState} /></div>
             <div className="cascade-step"><span className="cascade-number">3</span><SegmentFilter label={t("Entity name · Ensaio")} options={entityOptions} selected={selectedEntities} search={entitySearch} onSearch={setEntitySearch} onChange={setSelectedEntities} onResetTable={resetTableState} /></div>
@@ -459,8 +471,8 @@ export default function MultiLocationWorkspace() {
               <p><strong>{t("Variável:")}</strong> {repCascade.selection.metric || '—'} · <strong>{t("Local:")}</strong> {repCascade.selection.location || '—'} · <strong>{t("Ensaio:")}</strong> {repCascade.selection.entity || '—'}</p>
               {tableModel.headers.includes('Sem Block') && !tableModel.headers.some((header) => /^Rep(?:\d|\s)/.test(header)) && <p role="status">{t("Os registros selecionados não têm Block preenchido. As notas estão em Sem Block; a média das repetições fica indisponível.")}</p>}
             </div>}
-            <div className="stats-row"><div><span>{t("Registros filtrados")}</span><strong>{tableModel.filteredRecordCount.toLocaleString('pt-BR')}</strong></div><div><span>{t("Genótipos")}</span><strong>{tableGenotypeCount.toLocaleString('pt-BR')}</strong></div><div><span>{tableMode === 'averages' ? t("Valores na média") : t("Valores exibidos")}</span><strong>{tableModel.numericValueCount.toLocaleString('pt-BR')}</strong></div></div>
-            {(isRepView ? !repCascade.selection.metric : selectedMetrics.length === 0) ? <div className="table-message"><strong>{t("Escolha pelo menos uma variável.")}</strong><span>{t("Use a primeira segmentação à esquerda para liberar os demais filtros.")}</span></div> : tableModel.rows.length === 0 ? <div className="table-message"><strong>{t("Nenhum dado encontrado com esses filtros.")}</strong><span>{isRepView ? t("Selecione outra variável, local ou ensaio.") : t("Selecione outros locais, ensaios ou tomadores de nota.")}</span></div> : (
+            <div className="stats-row"><div><span>{t("Registros filtrados")}</span><strong>{tableModel.filteredRecordCount.toLocaleString('pt-BR')}</strong></div><div><span>{t("Genótipos")}</span><strong>{tableGenotypeCount.toLocaleString('pt-BR')}</strong></div><div><span>{tableMode === 'averages' ? t("Valores na média") : t("Valores exibidos")}</span><strong>{(isPlotView ? plotListing.filledValueCount : tableModel.numericValueCount).toLocaleString('pt-BR')}</strong></div></div>
+            {(isRepView ? !repCascade.selection.metric : activeMetrics.length === 0) ? <div className="table-message"><strong>{t("Escolha pelo menos uma variável.")}</strong><span>{t("Use a primeira segmentação à esquerda para liberar os demais filtros.")}</span></div> : tableModel.rows.length === 0 ? <div className="table-message"><strong>{t("Nenhum dado encontrado com esses filtros.")}</strong><span>{isRepView ? t("Selecione outra variável, local ou ensaio.") : t("Selecione outros locais, ensaios ou tomadores de nota.")}</span></div> : (
               <><div className="table-wrap"><table><thead><tr className="header-row">{tableModel.headers.map((header) => {
                 const activeSort = sortConfig?.header === header ? sortConfig.direction : null;
                 const sortLabel = activeSort === 'asc' ? t("Ordem crescente") : activeSort === 'desc' ? t("Ordem decrescente") : t("Ordenar esta coluna");
